@@ -22,8 +22,8 @@ LIVE = {} # id -> clock time (Sao Paulo) of a value read while its market was tr
 FRED_DOWN = [] # set when FRED's keyless download fails, so the run does not wait on it again
 
 def get(url, timeout=120):
-    r = subprocess.run(["curl", "-sS", "-L", "--http1.1", "-m", str(timeout), "--retry", "2", "--retry-all-errors",
-                        "-A", "regime-dashboard/1.0", url], capture_output=True)
+    r = subprocess.run(["curl", "-fsS", "-L", "--http1.1", "-m", str(timeout), "--retry", "2", "--retry-all-errors",
+                        "-A", "regime-dashboard/1.0", url], capture_output=True) # -f: a 404 or 429 is an error, not an answer
     if r.returncode != 0 or not r.stdout:
         raise RuntimeError(r.stderr.decode()[:160] or "empty answer")
     return r.stdout
@@ -54,17 +54,16 @@ def fred(code, start=None, extra=""):
     return [(dt.date.fromisoformat(r[0]), float(r[1])) for r in rows[1:] if len(r) > 1 and r[1] not in ("", ".")]
 
 def treasury_us():
-    def curve(kind):
+    def curve(base): # the yearly archives of the Treasury's rebuilt rates pages (December 2026)
         out = {}
         for year in range((TODAY - dt.timedelta(days=470)).year, TODAY.year + 1):
-            u = (f"https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{year}/all"
-                 f"?type=daily_treasury_{kind}&field_tdr_date_value={year}&page&_format=csv")
-            for r in csv.DictReader(io.StringIO(get(u).decode())):
+            u = f"https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/{base}-{year}.csv"
+            for r in csv.DictReader(io.StringIO(get(u).decode("utf-8-sig"))):
                 out[dt.datetime.strptime(r["Date"], "%m/%d/%Y").date()] = r
         return out
     def col(table, name):
         return {d: float(r[name]) for d, r in table.items() if r.get(name) not in (None, "", "N/A")}
-    nom, real = curve("yield_curve"), curve("real_yield_curve")
+    nom, real = curve("par-yield-curve-rates"), curve("par-real-yield-curve-rates")
     m3, y2, y10, r10 = col(nom, "3 Mo"), col(nom, "2 Yr"), col(nom, "10 Yr"), col(real, "10 YR")
     put("us2y", y2.items()); put("us10y", y10.items()); put("us_real10", r10.items())
     put("us_slope_2s10s", [(d, v - y2[d]) for d, v in y10.items() if d in y2])
@@ -105,13 +104,14 @@ def focus(indicator):
     return [(dt.date.fromisoformat(r["Data"]), float(r["Mediana"])) for r in json.loads(get(u))["value"]]
 
 def yahoo(symbol):
-    u = f"https://query1.finance.yahoo.com/v8/finance/chart/{up.quote(symbol)}?range=2y&interval=1d"
-    for wait in (1, 6, 15): # unofficial endpoint: go slowly, back off when it is busy
+    q = f"/v8/finance/chart/{up.quote(symbol)}?range=2y&interval=1d"
+    r = None
+    for host, wait in (("query1", 1), ("query2", 6), ("query1", 20), ("query2", 45)): # unofficial endpoint: go slowly, back off when it is busy (429)
         time.sleep(wait)
         try:
-            r = json.loads(get(u))["chart"]["result"][0]
+            r = json.loads(get(f"https://{host}.finance.yahoo.com{q}"))["chart"]["result"][0]
             break
-        except (ValueError, KeyError, TypeError):
+        except (RuntimeError, ValueError, KeyError, TypeError, IndexError):
             r = None
     if not r:
         raise RuntimeError("no answer from Yahoo Finance")
