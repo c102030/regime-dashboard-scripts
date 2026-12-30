@@ -4,7 +4,7 @@
 three items per section and writes its own one-line summary of each; the page shows that line with the source, the
 date and the link, never the headline.
 
-Fetch:  python3 fetch_news.py <output-dir> <section> [<section> ...]     sections: br us ai agro accel
+Fetch:  python3 fetch_news.py <output-dir> <section> [<section> ...]     sections: br us ai agro accel fiscal geo
   Writes <output-dir>/news.json ({section: [{"id", "t" headline, "s" source, "d" São Paulo time, "u" link}]}) and
   <output-dir>/news.txt (one line per item, without the links, for the task to read), and prints one JSON line
   {"ok", "counts", "problems"}. A section whose searches all fail is left out and listed in problems.
@@ -30,6 +30,10 @@ SECTIONS = {
                      '"El Niño" OR "La Niña" OR "crédito rural" OR "Plano Safra"']),
     "accel": (EN, 7, ['"AI data center" OR "AI data centers" OR "data center construction" OR "AI chip shipments" OR Stargate',
                       '"frontier AI" OR "AI capabilities" OR "AI benchmark" OR "automated AI research" OR "self-improving AI"']),
+    "fiscal": (PT, 7, ['"resultado primário" OR "dívida pública" OR "arcabouço fiscal" OR "meta fiscal" OR "pacote fiscal"',
+                       '"Tesouro Nacional" OR "leilão de títulos" OR "dívida bruta" OR "contas públicas" OR "Instituição Fiscal Independente"']),
+    "geo": (EN, 7, ['"Strait of Hormuz" OR "Red Sea" OR "Suez Canal" OR "oil prices" OR sanctions',
+                    'tariffs OR "trade war" OR "export controls" OR "geopolitical risk" OR "Taiwan Strait"']),
 }
 POOLS = {"recession": ("br", "us")}  # sections that pick among other sections' items
 KEEP, PICKS, LONGEST = 10, 3, 120  # candidates per section, items shown per section, characters per line
